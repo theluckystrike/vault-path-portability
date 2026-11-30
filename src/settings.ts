@@ -1,7 +1,8 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorUrl } from './license/index';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import type VaultPathPortabilityPlugin from './main';
-import { PRO_UI } from './pro';
+import { PRO_UI, SPONSORS } from './pro';
 import { helloSettingItems } from './hello/settings';
 
 export interface VaultPathPortabilitySettings { autoScan: boolean }
@@ -19,8 +20,8 @@ export class VaultPathPortabilitySettingTab extends PluginSettingTab {
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
 			{ name: 'Scan when paths change (Pro)', desc: 'Scan after file or folder creation, rename or deletion. Show a count in the desktop status bar.', control: { type: 'toggle', key: 'autoScan', defaultValue: false } },
-			...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
-			{ name: 'One-time offer', visible: () => !this.plugin.pro?.isPro(), render: setting => { setting.descEl.createEl('a', { text: 'Pro: $15 one time or $5 a month', href: 'https://github.com/sponsors/theluckystrike/sponsorships?tier_id=666162&metadata_source=vault-path-portability' }); } },
+			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'vault-path-portability', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
+			{ name: 'One-time offer', visible: () => !this.plugin.pro?.isPro(), render: setting => { setting.descEl.createEl('a', { text: 'Pro: $15 one time or $5 a month', href: sponsorUrl({ ...SPONSORS, source: 'vault-path-portability' }) }); } },
 		];
 	}
 	async setControlValue(key: string, value: unknown): Promise<void> {

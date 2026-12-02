@@ -4,7 +4,7 @@ Vault Path Portability finds names that can cause trouble when you move an Obsid
 
 <img src="https://raw.githubusercontent.com/theluckystrike/vault-path-portability/HEAD/docs/report.png" alt="A vault path report grouped by portability rule" width="720">
 
-The free tier includes the full scan, file opening and Markdown copying. Pro adds applying rename suggestions, automatic scans with a status count and export to a note. [Get Pro](https://notemods.com/pro/go?p=vault-path-portability&s=readme) or choose the [$15 one-time offer](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=666162&metadata_source=vault-path-portability).
+The free tier includes the full scan, file opening and Markdown copying. Pro adds applying rename suggestions, automatic scans with a status count and export to a note. [Get Pro](https://notemods.com/pro/go?p=vault-path-portability&s=readme) or choose the [$29 once offer](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690565&metadata_source=vault-path-portability).
 
 Files with distinct names on one file system can collide on another. Review these groups before copying your vault. Scanning never renames, edits or deletes a file.
 

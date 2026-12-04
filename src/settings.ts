@@ -20,7 +20,7 @@ export class VaultPathPortabilitySettingTab extends PluginSettingTab {
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
 			{ name: 'Scan when paths change (Pro)', desc: 'Scan after file or folder creation, rename or deletion. Show a count in the desktop status bar.', control: { type: 'toggle', key: 'autoScan', defaultValue: false } },
-			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'vault-path-portability', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
+			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'vault-path-portability', surface: 'settings', detail: PRO_UI.proSummary, proFeatures: ['Apply one-click safe renames to fix non-portable vault paths', 'Run automatic background scans on file changes with a status bar issue count', 'Save structured Markdown portability report notes directly inside your vault'] }); } }, ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
 			{ name: 'One-time offer', visible: () => !this.plugin.pro?.isPro(), render: setting => { setting.descEl.createEl('a', { text: 'Pro: $29 once or $9 a month', href: sponsorUrl({ ...SPONSORS, source: 'vault-path-portability' }) }); } },
 		];
 	}

@@ -21,7 +21,7 @@ export class VaultPathPortabilitySettingTab extends PluginSettingTab {
 		return [
 			{ name: 'Scan when paths change (Pro)', desc: 'Scan after file or folder creation, rename or deletion. Show a count in the desktop status bar.', control: { type: 'toggle', key: 'autoScan', defaultValue: false } },
 			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'vault-path-portability', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
-			{ name: 'One-time offer', visible: () => !this.plugin.pro?.isPro(), render: setting => { setting.descEl.createEl('a', { text: 'Pro: $15 one time or $5 a month', href: sponsorUrl({ ...SPONSORS, source: 'vault-path-portability' }) }); } },
+			{ name: 'One-time offer', visible: () => !this.plugin.pro?.isPro(), render: setting => { setting.descEl.createEl('a', { text: 'Pro: $29 once or $9 a month', href: sponsorUrl({ ...SPONSORS, source: 'vault-path-portability' }) }); } },
 		];
 	}
 	async setControlValue(key: string, value: unknown): Promise<void> {

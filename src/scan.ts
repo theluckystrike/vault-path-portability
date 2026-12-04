@@ -16,18 +16,20 @@ const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 // eslint-disable-next-line no-control-regex -- Path auditing must detect forbidden C0 control characters.
 const ILLEGAL = /[<>:"\\|?*\x00-\x1f\x7f]/u;
 export function fold(path: string): string {
+	if (typeof path !== 'string') return '';
 	return Array.from(path.normalize('NFC'), c => CASE_FOLD[c] ?? c.toLowerCase()).join('').normalize('NFC');
 }
 export function lengthScope(basePath?: string): string {
-	return basePath === undefined
+	return typeof basePath !== 'string' || basePath.length === 0
 		? 'Absolute vault root unavailable. Length checks use relative paths plus the NUL terminator; shorter paths may also exceed Windows limits.'
 		: 'Length checks include the current absolute vault root, separators and NUL terminator. A destination root can have a different length.';
 }
 const bytes = (value: string): number => new TextEncoder().encode(value).length;
-const rootPrefix = (basePath?: string): string => basePath === undefined ? '' : basePath.replace(/[\\/]+$/u, '') + '/';
+const rootPrefix = (basePath?: string): string => typeof basePath !== 'string' || basePath.length === 0 ? '' : basePath.replace(/[\\/]+$/u, '') + '/';
 const LINK = /[#^[\]|]/u;
 export function scanPaths(input: readonly string[], basePath?: string): Finding[] {
-	const paths = [...new Set(input.filter(p => p !== '' && p !== '/'))].sort();
+	if (!Array.isArray(input)) return [];
+	const paths = [...new Set(input.filter((p): p is string => typeof p === 'string' && p !== '' && p !== '/'))].sort();
 	const out: Finding[] = [];
 	const folded = new Map<string, string[]>();
 	for (const path of paths) {
@@ -46,24 +48,26 @@ export function scanPaths(input: readonly string[], basePath?: string): Finding[
 	for (const group of folded.values()) {
 		if (group.length > 1 && new Set(group.map(p => p.normalize('NFC'))).size > 1) out.push({ rule: 'case-collision', paths: group });
 	}
-	return out.sort((a, b) => a.rule.localeCompare(b.rule) || a.paths[0]!.localeCompare(b.paths[0]!));
+	return out.sort((a, b) => a.rule.localeCompare(b.rule) || (a.paths[0] ?? '').localeCompare(b.paths[0] ?? ''));
 }
 
 /** Fix only the selected leaf. A problematic parent needs its own explicit rename. */
 export function suggestPath(path: string, occupied: readonly string[], folder = false, basePath?: string): string | null {
+	if (typeof path !== 'string' || path === '' || path === '/') return null;
+	const safeOccupied = Array.isArray(occupied) ? occupied.filter((p): p is string => typeof p === 'string') : [];
 	const slash = path.lastIndexOf('/');
 	const parent = path.slice(0, slash + 1);
 	if (parent && scanPaths([parent.slice(0, -1)], basePath).length) return null;
 	const ancestors = parent.split('/').filter(Boolean).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
-	if (ancestors.some(a => occupied.some(p => p !== a && fold(p) === fold(a)))) return null;
+	if (ancestors.some(a => safeOccupied.some(p => p !== a && fold(p) === fold(a)))) return null;
 	const original = path.slice(slash + 1);
-	let leaf = Array.from(original.normalize('NFC').replace(/\u00a0/g, ' '), c => ILLEGAL.test(c) || LINK.test(c) ? '-' : c).join('').replace(/[ .]+$/u, '');
+	let leaf = Array.from(original.replace(/^\uFEFF+/u, '').normalize('NFC').replace(/\u00a0/g, ' '), c => ILLEGAL.test(c) || LINK.test(c) ? '-' : c).join('').replace(/[ .]+$/u, '');
 	if (!leaf || leaf === '.' || leaf === '..') leaf = 'Untitled';
 	if (RESERVED.test(leaf)) leaf = `_${leaf}`;
 	const dot = folder ? -1 : leaf.lastIndexOf('.');
 	const ext = dot > 0 ? leaf.slice(dot) : '';
 	const stem = dot > 0 ? leaf.slice(0, dot) : leaf;
-	const used = new Set(occupied.filter(p => p !== path).map(fold));
+	const used = new Set(safeOccupied.filter(p => p !== path).map(fold));
 	for (let i = 0; i < 10000; i++) {
 		const suffix = i === 0 ? '' : `-${i + 1}`;
 		const budget = Math.min(180, 259 - rootPrefix(basePath).length - parent.length) - ext.length - suffix.length;
@@ -78,20 +82,23 @@ export function suggestPath(path: string, occupied: readonly string[], folder = 
 	return null;
 }
 const code = (path: string): string => {
-	const visible = path.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+	const visible = (typeof path === 'string' ? path : '').replace(/\r/g, '\\r').replace(/\n/g, '\\n');
 	const runs = visible.match(/`+/g) ?? [];
 	const fence = '`'.repeat(Math.max(0, ...runs.map(run => run.length)) + 1);
 	return `${fence} ${visible} ${fence}`;
 };
 export function markdownReport(findings: readonly Finding[], basePath?: string): string {
-	const lines = ['# Vault path portability report', '', `${findings.length} findings. Indexed vault paths only. ${lengthScope(basePath)} NFC/NFD collisions are not detected because Obsidian normalizes its index.`, ''];
+	const safeFindings = Array.isArray(findings)
+		? (findings as readonly unknown[]).filter((f): f is Finding => typeof f === 'object' && f !== null && typeof (f as Finding).rule === 'string' && Array.isArray((f as Finding).paths))
+		: [];
+	const lines = ['# Vault path portability report', '', `${safeFindings.length} findings. Indexed vault paths only. ${lengthScope(basePath)} NFC/NFD collisions are not detected because Obsidian normalizes its index.`, ''];
 	for (const rule of Object.keys(RULES) as Rule[]) {
-		const group = findings.filter(f => f.rule === rule);
+		const group = safeFindings.filter(f => f.rule === rule);
 		if (!group.length) continue;
 		lines.push(`## ${RULES[rule]}`, '');
 		for (const finding of group) lines.push(`- ${finding.paths.map(code).join(' ↔ ')}`);
 		lines.push('');
 	}
-	if (!findings.length) lines.push('No indexed path issues found. This is not a guarantee for every file system or sync service.');
+	if (!safeFindings.length) lines.push('No indexed path issues found. This is not a guarantee for every file system or sync service.');
 	return lines.join('\n');
 }

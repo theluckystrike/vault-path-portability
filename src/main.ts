@@ -17,6 +17,7 @@ export default class VaultPathPortabilityPlugin extends Plugin {
 	private stopped = false;
 	private settingTab: VaultPathPortabilitySettingTab | null = null;
 	private renaming = false;
+	private modals = new Set<RenameReviewModal>();
 	async onload(): Promise<void> {
 		// First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
 		setupHello(this, WHATS_NEW);
@@ -42,9 +43,24 @@ export default class VaultPathPortabilityPlugin extends Plugin {
 	}
 	onunload(): void {
 		this.stopped = true;
-		if (this.timer !== null) window.clearTimeout(this.timer);
+		if (this.timer !== null) {
+			window.clearTimeout(this.timer);
+			this.timer = null;
+		}
+		for (const modal of this.modals) {
+			try { modal.close(); } catch { /* ignore */ }
+		}
+		this.modals.clear();
+		this.status?.remove();
+		this.status = null;
+		this.renaming = false;
+		this.settingTab = null;
 	}
-	paths(): string[] { return this.app.vault.getAllLoadedFiles().map(f => f.path).filter(p => p !== '/'); }
+	paths(): string[] {
+		return this.app.vault.getAllLoadedFiles()
+			.map(f => f?.path)
+			.filter((p): p is string => typeof p === 'string' && p !== '' && p !== '/');
+	}
 	basePath(): string | undefined {
 		return this.app.vault.adapter instanceof FileSystemAdapter ? this.app.vault.adapter.getBasePath() : undefined;
 	}
@@ -70,11 +86,12 @@ export default class VaultPathPortabilityPlugin extends Plugin {
 		this.timer = window.setTimeout(() => { this.timer = null; if (!this.stopped) { this.scan(); this.renderReports(); } }, 300);
 	}
 	async showReport(): Promise<void> {
+		if (this.stopped) return;
 		this.scan();
 		const leaf = this.app.workspace.getLeavesOfType(VIEW)[0] ?? this.app.workspace.getLeaf('tab');
 		await leaf.setViewState({ type: VIEW, active: true });
 		await this.app.workspace.revealLeaf(leaf);
-		this.renderReports();
+		if (!this.stopped) this.renderReports();
 	}
 	renderReports(): void {
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) if (leaf.view instanceof PortabilityView) leaf.view.render();
@@ -90,16 +107,20 @@ export default class VaultPathPortabilityPlugin extends Plugin {
 			const occupied = new Set(this.paths().map(fold));
 			let i = 1;
 			let path = normalizePath('Vault path report.md');
-			while (occupied.has(fold(path)) || this.app.vault.getAbstractFileByPath(path) || await this.app.vault.adapter.exists(path)) path = normalizePath(`Vault path report ${++i}.md`);
+			while (i < 10000 && (occupied.has(fold(path)) || this.app.vault.getAbstractFileByPath(path) || await this.app.vault.adapter.exists(path))) path = normalizePath(`Vault path report ${++i}.md`);
+			if (i >= 10000) throw new Error('Could not find an available report path.');
 			const file = await this.app.vault.create(path, report);
 			await this.app.workspace.getLeaf('tab').openFile(file);
 		} catch { new Notice('Could not create the report note. No existing note was overwritten.'); }
 	}
 	reviewRename(path: string, target: string): void {
-		new RenameReviewModal(this, path, target).open();
+		const modal = new RenameReviewModal(this, path, target, () => { this.modals.delete(modal); });
+		this.modals.add(modal);
+		modal.open();
 	}
 	async rename(path: string, target: string): Promise<void> {
-		if (this.renaming || !this.pro?.isPro()) return;
+		if (this.stopped || this.renaming || !this.pro?.isPro()) return;
+		if (typeof path !== 'string' || !path || typeof target !== 'string' || !target) return;
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!file || suggestPath(path, this.paths(), file instanceof TFolder, this.basePath()) !== target || normalizePath(target) !== target) {
 			new Notice('This suggestion changed. Scan again before renaming.'); return;
@@ -112,7 +133,7 @@ export default class VaultPathPortabilityPlugin extends Plugin {
 			await this.app.fileManager.renameFile(file, target);
 			new Notice(`Renamed to ${target}.`);
 		} catch { new Notice('Rename failed. Check permissions and scan again.'); }
-		finally { this.renaming = false; this.scan(); this.renderReports(); }
+		finally { this.renaming = false; if (!this.stopped) { this.scan(); this.renderReports(); } }
 	}
 }
 
@@ -162,7 +183,7 @@ export class PortabilityView extends ItemView {
 }
 
 export class RenameReviewModal extends Modal {
-	constructor(private plugin: VaultPathPortabilityPlugin, private path: string, private target: string) { super(plugin.app); }
+	constructor(private plugin: VaultPathPortabilityPlugin, private path: string, private target: string, private onClosed?: () => void) { super(plugin.app); }
 	onOpen(): void {
 		this.setTitle('Review rename');
 		this.contentEl.addClass('vpp-rename-review');
@@ -180,5 +201,5 @@ export class RenameReviewModal extends Modal {
 		}
 		this.contentEl.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close());
 	}
-	onClose(): void { this.contentEl.empty(); }
+	onClose(): void { this.onClosed?.(); this.contentEl.empty(); }
 }

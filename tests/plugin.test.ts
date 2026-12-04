@@ -121,4 +121,26 @@ describe('vault integration', () => {
   expect(plugin.scan()).toEqual([{ rule: 'long-path', paths: [path] }]);
  });
 
+ it('closes open review modals and cleans up state on onunload', () => {
+  plugin.reviewRename('CON.md', '_CON.md');
+  const modals = (plugin as unknown as { modals: Set<RenameReviewModal> }).modals;
+  expect(modals.size).toBe(1);
+  const [modal] = [...modals];
+  const closeSpy = vi.spyOn(modal!, 'close');
+  plugin.onunload();
+  expect(closeSpy).toHaveBeenCalledOnce();
+  expect(modals.size).toBe(0);
+ });
+
+ it('ignores null or empty paths in rename and vault file listings', async () => {
+  plugin.pro = { isPro: () => true } as never;
+  const rename = vi.spyOn(app.fileManager, 'renameFile');
+  await plugin.rename('', '_CON.md');
+  await plugin.rename('CON.md', '');
+  await plugin.rename(null as unknown as string, '_CON.md');
+  expect(rename).not.toHaveBeenCalled();
+  vi.spyOn(app.vault, 'getAllLoadedFiles').mockReturnValue([null, { path: '' }, { path: '/' }, { path: 'ok.md' }] as never);
+  expect(plugin.paths()).toEqual(['ok.md']);
+ });
+
 });

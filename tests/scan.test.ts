@@ -54,3 +54,32 @@ describe('length and index boundaries', () => {
  it('shortens suggestions to fit the desktop absolute path budget', () => { const root = 'C:/' + 'v'.repeat(120); const target = suggestPath('a'.repeat(200) + '.md', [], false, root)!; expect(scanPaths([target], root)).toEqual([]); });
  for (const char of ['#', '^', '[', ']', '|']) it(`separately flags link delimiter ${char}`, () => { const path = `a${char}.md`; expect(scanPaths([path])).toContainEqual({ rule: 'link-character', paths: [path] }); expect(suggestPath(path, [])).toBe('a-.md'); });
 });
+
+describe('defensive edge cases', () => {
+	it('handles null, undefined, and non-string inputs safely', () => {
+		expect(fold(null as unknown as string)).toBe('');
+		expect(fold(undefined as unknown as string)).toBe('');
+		expect(scanPaths(null as unknown as string[])).toEqual([]);
+		expect(scanPaths([null as unknown as string, undefined as unknown as string, 42 as unknown as string, 'CON.md'])).toEqual([{ rule: 'reserved-name', paths: ['CON.md'] }]);
+		expect(suggestPath(null as unknown as string, [])).toBeNull();
+		expect(suggestPath('', [])).toBeNull();
+		expect(suggestPath('/', [])).toBeNull();
+		expect(suggestPath('CON.md', null as unknown as string[])).toBe('_CON.md');
+		expect(markdownReport(null as unknown as [])).toContain('0 findings.');
+	});
+
+	it('treats empty string basePath as unavailable and handles Windows backslashes in basePath', () => {
+		expect(lengthScope('')).toContain('Absolute vault root unavailable');
+		expect(scanPaths(['a/'.repeat(129) + 'b'], '')).toEqual([]);
+		expect(scanPaths(['a'.repeat(250)], 'C:\\vault\\')).toEqual([]);
+		expect(scanPaths(['a'.repeat(251)], 'C:\\vault\\')).toEqual([{ rule: 'long-path', paths: ['a'.repeat(251)] }]);
+	});
+
+	it('strips UTF-8 BOM and escapes CRLF in suggestions and reports', () => {
+		expect(suggestPath('\uFEFFnote?.md', [])).toBe('note-.md');
+		expect(suggestPath('line\r\nbreak.md', [])).toBe('line--break.md');
+		const report = markdownReport([{ rule: 'illegal-character', paths: ['a\r\nb.md'] }]);
+		expect(report).toContain('a\\r\\nb.md');
+		expect(report).not.toContain('\r');
+	});
+});
